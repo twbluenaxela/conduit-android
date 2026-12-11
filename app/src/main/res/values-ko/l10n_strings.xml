@@ -297,6 +297,7 @@
     <string name="l_27a01d477203" formatted="false">"앰버"</string>
     <string name="l_27b42150e42a" formatted="false">"Conduit 인터페이스에 사용할 언어를 선택하세요. 음성, 텍스트 변환, 제공자 언어 설정은 영향을 받지 않아요."</string>
     <string name="l_280576578484" formatted="false">"Hermes에 다시 연결됐어요."</string>
+    <string name="l_2817459eb07e" formatted="false">"업데이트 확인 중…"</string>
     <string name="l_283aec408bab" formatted="false">"듣기와 말하기를 동시에 할 수 있도록 파이프라인 두 개로 실행하세요."</string>
     <string name="l_283fd3e5c97f" formatted="false">"Pulse 카드 전반"</string>
     <string name="l_2851198f8525" formatted="false">"공유할 항목"</string>
@@ -448,6 +449,7 @@
     <string name="l_3ab0d73100de" formatted="false">"업데이트 중…"</string>
     <string name="l_3ab70534d0b7" formatted="false">"Hermes가 말하는 중"</string>
     <string name="l_3acfb188fd91" formatted="false">"보조 모델을 저장할 수 없습니다: %s"</string>
+    <string name="l_3ad7ab8a897c" formatted="false">"버전 %s을(를) 사용할 수 있습니다."</string>
     <string name="l_3b2eb5131055" formatted="false">"매일"</string>
     <string name="l_3b3b27278273" formatted="false">"Hermes Index의 인기 스킬입니다. Hermes는 설치 전에 각 스킬을 검사합니다."</string>
     <string name="l_3b4dfc971393" formatted="false">"작업 중"</string>
@@ -923,6 +925,7 @@
     <string name="l_80a24f00798a" formatted="false">"한도 %s 벗어남"</string>
     <string name="l_80b792c442b9" formatted="false">"현재 실행 방향 조정"</string>
     <string name="l_80b7b7bbb980" formatted="false">"Hugging Face speech-to-speech처럼 직접 운영하는 음성 서버를 통한 핸즈프리 통화입니다. 말하는 모든 내용이 통화 채팅의 턴으로 Hermes에 전달되고, Hermes의 답장은 작성되는 대로 읽어 줍니다."</string>
+    <string name="l_80c3052d33cc" formatted="false">"안 함"</string>
     <string name="l_80c4b43d7849" formatted="false">"지금 대화 중"</string>
     <string name="l_80c557e536b8" formatted="false">"모두가 답해요"</string>
     <string name="l_80d7dc789e70" formatted="false">"턴 실패"</string>

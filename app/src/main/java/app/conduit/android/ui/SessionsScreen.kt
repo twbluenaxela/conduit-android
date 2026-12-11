@@ -84,6 +84,7 @@ import androidx.compose.material.icons.rounded.SettingsEthernet
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WbSunny
@@ -587,6 +588,10 @@ fun SessionsScreen(
                 openInfoPage == "appearance" -> {
                     BackHandler { openInfoPage = null }
                     AppearanceSettingsScreen(onBack = { openInfoPage = null })
+                }
+                openInfoPage == "updates" -> {
+                    BackHandler { openInfoPage = null }
+                    UpdateSettingsScreen(onBack = { openInfoPage = null })
                 }
                 openInfoPage == "setup" -> {
                     BackHandler { openInfoPage = null }
@@ -2429,6 +2434,8 @@ private fun SettingsTab(
                 ?: AppLanguageController.selection
         }
     }
+    val updateController = (LocalContext.current.applicationContext as ConduitApp).updateChecker
+    val updateState by updateController.state.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize()) {
         ConduitTopBar(
@@ -2458,6 +2465,13 @@ private fun SettingsTab(
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // 0. A newer release is waiting (banner only; downloads happen from its button).
+                if (updateState.candidate != null) {
+                    item(key = "sec-update-banner") {
+                        UpdateAvailableBanner(controller = updateController, state = updateState)
+                    }
+                }
+
                 // 1. Profile
                 item(key = "sec-profile") {
                     ConduitSectionHeader(
@@ -2654,6 +2668,17 @@ private fun SettingsTab(
                                 iconTint = ConduitColors.AuraText,
                                 trailingValue = currentLanguageDisplay,
                                 onClick = onOpenAppLanguage,
+                            )
+                            ConduitHairlineDivider()
+                            SettingsBadgeRow(
+                                title = tr("App updates"),
+                                subtitle = updateState.candidate?.let {
+                                    trf("Version %s is available", it.version)
+                                } ?: tr("From GitHub Releases"),
+                                icon = Icons.Rounded.SystemUpdateAlt,
+                                iconTint = ConduitColors.Success,
+                                trailingValue = updateState.candidate?.version,
+                                onClick = { onOpenInfo("updates") },
                             )
                             ConduitHairlineDivider()
                             SettingsBadgeRow(

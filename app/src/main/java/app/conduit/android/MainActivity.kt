@@ -117,6 +117,8 @@ class MainActivity : FragmentActivity() {
             connection.returnedFromBackground()
         }
         connection.foregrounded()
+        // A throttled (at most daily) look for a newer release; a no-op while one is in flight.
+        app.updateChecker.checkOnOpen(app.appScope)
         // A cold launch asks at once; later returns keep the unlock (iOS holds it while running).
         if (app.appLock.locked.value) promptUnlock()
     }

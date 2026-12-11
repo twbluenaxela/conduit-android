@@ -111,6 +111,10 @@ class ConduitApp : Application() {
     lateinit var voicePrefs: app.conduit.android.voice.VoicePrefs
         private set
 
+    /** GitHub-release auto-update for sideloaded builds (Settings > App updates). */
+    lateinit var updateChecker: app.conduit.android.data.UpdateChecker
+        private set
+
     /** Hermes' speech to text and text to speech, over the signed-in dashboard. */
     val voiceBackend: app.conduit.android.data.VoiceBackend by lazy {
         app.conduit.android.data.HermesVoiceApi(
@@ -265,6 +269,8 @@ class ConduitApp : Application() {
         PinnedReplies.init(this)
         CronPins.init(this)
         voicePrefs = app.conduit.android.voice.VoicePrefs(this)
+        updateChecker = app.conduit.android.data.UpdateChecker(this, scope = appScope)
+        updateChecker.checkOnOpen(appScope)
         readAloud = app.conduit.android.voice.ReadAloudController(this, voicePrefs) { voiceBackend }
         wake = app.conduit.android.voice.WakeController(this, voicePrefs) { connection.savedCredentials()?.profile ?: "default" }
 

@@ -303,6 +303,7 @@
     <string name="l_27a01d477203" formatted="false">"Ambra"</string>
     <string name="l_27b42150e42a" formatted="false">"Scegli la lingua dell'interfaccia di Conduit. Le impostazioni della lingua per voce, trascrizione e provider non cambiano."</string>
     <string name="l_280576578484" formatted="false">"Riconnesso a Hermes."</string>
+    <string name="l_2817459eb07e" formatted="false">"Ricerca aggiornamenti…"</string>
     <string name="l_283aec408bab" formatted="false">"Avvialo con due pipeline perché possa ascoltare e parlare insieme."</string>
     <string name="l_283fd3e5c97f" formatted="false">"Le schede di Pulse in generale"</string>
     <string name="l_2851198f8525" formatted="false">"Cosa condividere"</string>
@@ -456,6 +457,7 @@
     <string name="l_3ab0d73100de" formatted="false">"Aggiornamento…"</string>
     <string name="l_3ab70534d0b7" formatted="false">"Hermes sta parlando"</string>
     <string name="l_3acfb188fd91" formatted="false">"Impossibile salvare il modello ausiliario: %s"</string>
+    <string name="l_3ad7ab8a897c" formatted="false">"È disponibile la versione %s."</string>
     <string name="l_3b2eb5131055" formatted="false">"Ogni giorno"</string>
     <string name="l_3b3b27278273" formatted="false">"Skill popolari dall'Hermes Index. Hermes scansiona ogni skill prima di installarla."</string>
     <string name="l_3b4dfc971393" formatted="false">"In corso"</string>
@@ -945,6 +947,7 @@
     <string name="l_80a24f00798a" formatted="false">"Oltre il limite di %s"</string>
     <string name="l_80b792c442b9" formatted="false">"Reindirizza l'esecuzione attuale"</string>
     <string name="l_80b7b7bbb980" formatted="false">"Una chiamata a mani libere tramite un server vocale che gestisci tu, come Hugging Face speech-to-speech. Tutto ciò che dici va a Hermes come un turno nella chat della chiamata, e la risposta di Hermes viene pronunciata mentre viene scritta."</string>
+    <string name="l_80c3052d33cc" formatted="false">"Mai"</string>
     <string name="l_80c4b43d7849" formatted="false">"In conversazione"</string>
     <string name="l_80c557e536b8" formatted="false">"Rispondono tutti"</string>
     <string name="l_80d7dc789e70" formatted="false">"Turno non riuscito"</string>

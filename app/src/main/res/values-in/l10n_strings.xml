@@ -297,6 +297,7 @@
     <string name="l_27a01d477203" formatted="false">"Kuning amber"</string>
     <string name="l_27b42150e42a" formatted="false">"Pilih bahasa yang digunakan antarmuka Conduit. Pengaturan bahasa ucapan, transkripsi, dan penyedia tidak terpengaruh."</string>
     <string name="l_280576578484" formatted="false">"Terhubung kembali ke Hermes."</string>
+    <string name="l_2817459eb07e" formatted="false">"Memeriksa pembaruan…"</string>
     <string name="l_283aec408bab" formatted="false">"Jalankan dengan dua pipeline agar bisa mendengar dan berbicara bersamaan."</string>
     <string name="l_283fd3e5c97f" formatted="false">"Kartu Pulse secara umum"</string>
     <string name="l_2851198f8525" formatted="false">"Yang dibagikan"</string>
@@ -448,6 +449,7 @@
     <string name="l_3ab0d73100de" formatted="false">"Memperbarui…"</string>
     <string name="l_3ab70534d0b7" formatted="false">"Hermes sedang berbicara"</string>
     <string name="l_3acfb188fd91" formatted="false">"Tidak dapat menyimpan model pembantu: %s"</string>
+    <string name="l_3ad7ab8a897c" formatted="false">"Versi %s tersedia."</string>
     <string name="l_3b2eb5131055" formatted="false">"Setiap hari"</string>
     <string name="l_3b3b27278273" formatted="false">"Skill populer dari Hermes Index. Hermes memindai setiap skill sebelum memasangnya."</string>
     <string name="l_3b4dfc971393" formatted="false">"Sedang Diproses"</string>
@@ -923,6 +925,7 @@
     <string name="l_80a24f00798a" formatted="false">"Melewati batas %s"</string>
     <string name="l_80b792c442b9" formatted="false">"Arahkan eksekusi saat ini"</string>
     <string name="l_80b7b7bbb980" formatted="false">"Panggilan bebas genggam melalui server suara yang Anda jalankan, seperti Hugging Face speech-to-speech. Semua yang Anda ucapkan dikirim ke Hermes sebagai giliran di chat panggilan, dan balasan Hermes diucapkan saat ditulis."</string>
+    <string name="l_80c3052d33cc" formatted="false">"Tidak pernah"</string>
     <string name="l_80c4b43d7849" formatted="false">"Sedang mengobrol"</string>
     <string name="l_80c557e536b8" formatted="false">"Semua menjawab"</string>
     <string name="l_80d7dc789e70" formatted="false">"Giliran gagal"</string>

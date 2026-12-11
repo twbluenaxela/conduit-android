@@ -4,6 +4,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Installing an update downloaded from GitHub Releases (Settings > App updates).
+         Android still asks the person to confirm each install, and only accepts an
+         update signed with this app's own key. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Asked for before notifications are turned on (Settings > Notifications). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- A call from Hermes may take over the screen while it is off (Settings > Calls from Hermes). The app itself never shows over the lock screen. -->
