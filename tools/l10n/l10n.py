@@ -1053,6 +1053,7 @@ OVERRIDES = {
     "Downloaded APK is empty": {"zh-Hant": "已下載的 APK 為空", "zh-Hans": "已下载的 APK 为空"},
     "Downloaded APK failed SHA-256 integrity verification": {"zh-Hant": "已下載的 APK 未通過 SHA-256 完整性驗證", "zh-Hans": "已下载的 APK 未通过 SHA-256 完整性校验"},
     "Blocked untrusted update URL": {"zh-Hant": "已封鎖不受信任的更新網址", "zh-Hans": "已拦截不受信任的更新网址"},
+    "Direct Connection also covers approvals, questions, Pulse, workstream waits and finished replies. It checks your Hermes host periodically, so a finished reply found in the background can take a few minutes to appear.": {"zh-Hant": "直接連線也會涵蓋核准、問題、Pulse、工作流程等待與已完成的回覆。它會定期檢查你的 Hermes 主機，因此在背景找到的已完成回覆可能需要幾分鐘才會出現。", "zh-Hans": "直接连接也会涵盖批准、问题、Pulse、工作流等待与已完成的回复。它会定期检查你的 Hermes 主机，因此在背景找到的已完成回复可能需要几分钟才会出现。"},
 }
 
 def cmd_gen(cat):

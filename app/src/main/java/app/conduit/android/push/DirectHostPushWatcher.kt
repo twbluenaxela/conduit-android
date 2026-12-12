@@ -107,6 +107,16 @@ class DirectHostPushWatcher(
      * fails closed for that sweep: this cycle's rings wait for the next one.
      */
     private val callsStatus: (suspend (String) -> HermesCallsStatus?)? = null,
+    /**
+     * Whether reply-ready notifications are turned on for a profile (the
+     * push store's registration preferences, or Direct Connection armed
+     * when there is no relay registration). Gates only the `/waiting`
+     * replies feed: without it the sweep still posts approvals, questions
+     * and Pulse, but asks the host for no `after=` cursor and dispatches
+     * no reply rows the host answers anyway. Null (unwired) means no gate,
+     * as with [callsStatus]; a provider that throws fails closed.
+     */
+    private val notificationsEnabled: ((String) -> Boolean)? = null,
 ) {
     private val pollMutex = Mutex()
     private val loopLock = Any()
@@ -128,6 +138,9 @@ class DirectHostPushWatcher(
 
     /** Per-profile rings-feed cursor (epoch seconds); touched only under [pollMutex], like the polls it serves. */
     private val ringCursors = mutableMapOf<String, Double>()
+
+    /** Per-profile replies-feed cursor (epoch seconds, the feed rows' `at`); touched only under [pollMutex]. */
+    private val replyCursors = mutableMapOf<String, Double>()
 
     val isRunning: Boolean
         get() = loopJob?.isActive == true
@@ -234,9 +247,34 @@ class DirectHostPushWatcher(
         dispatched
     }
 
+    /**
+     * Whether the replies feed may be asked for this sweep: notifications
+     * are on for [profile]. Unwired ([notificationsEnabled] null) keeps the
+     * pre-feed behavior: no gate.
+     */
+    internal fun repliesGateAllows(profile: String): Boolean {
+        val provider = notificationsEnabled ?: return true
+        return try {
+            provider(profile)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     internal suspend fun pollWaiting(profile: String): PollOutcome {
+        // The replies feed rides this same request: with the gate on, the
+        // profile's cursor goes out as `after=` (an older host ignores the
+        // unknown parameter and answers no replies, which the parser reads
+        // as no alerts and the cursor simply never moves). With it off, no
+        // cursor is sent and no reply row is claimed or dispatched below.
+        val repliesAllowed = repliesGateAllows(profile)
+        val query = if (repliesAllowed) {
+            replyCursors[profile]?.let { cursor -> listOf("after" to cursor.toString()) } ?: emptyList()
+        } else {
+            emptyList()
+        }
         val response = try {
-            dashboard.request("GET", WAITING_PATH, profile, emptyList(), null)
+            dashboard.request("GET", WAITING_PATH, profile, query, null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: DashboardHttpException) {
@@ -246,10 +284,29 @@ class DirectHostPushWatcher(
         }
 
         var count = 0
+        var handledReplyAt: Double? = null
         for (alert in parseWaitingAlerts(response, profile)) {
-            if (!memory.claim(alert.id)) continue
+            // Only top-level `replies` rows carry the feed's `at` cursor;
+            // a `waiting` row that is itself a reply never moves it.
+            val feedReplyAt = alert.sentAtSeconds?.takeIf {
+                alert.type == "response.ready" && alert.id.startsWith("reply:")
+            }
+            if (!repliesAllowed && feedReplyAt != null) continue
+            if (!memory.claim(alert.id)) {
+                feedReplyAt?.let { handledReplyAt = maxOf(handledReplyAt ?: it, it) }
+                continue
+            }
             onAlert(alert)
             count += 1
+            feedReplyAt?.let { handledReplyAt = maxOf(handledReplyAt ?: it, it) }
+        }
+        // Advance only once the sweep handled its reply rows: a dispatch
+        // that throws aborts before this, so the next sweep re-offers the
+        // rows from the cursor (and the claim memory stops a retry from
+        // notifying twice for the rows this sweep already claimed).
+        if (handledReplyAt != null) {
+            val previous = replyCursors[profile]
+            replyCursors[profile] = if (previous == null) handledReplyAt else maxOf(previous, handledReplyAt)
         }
         return PollOutcome.Ok(count)
     }
@@ -265,6 +322,13 @@ class DirectHostPushWatcher(
      * under the profile's per-kind settings before recording a ring. So the
      * gate is the one switch that stops every kind: `settings.enabled`.
      * Unwired ([callsStatus] null) keeps the pre-rings behavior: no gate.
+     *
+     * The same `/waiting` answer carries the replies feed: the host's
+     * recent non-quiet turn decisions as top-level `replies` rows, asked
+     * for with a per-profile `after=` cursor the way rings are (older
+     * hosts answer none, and the sweep degrades to approvals, questions
+     * and Pulse alone). Each reply row dispatches once as
+     * `response.ready` through the same dedupe memory.
      */
     internal suspend fun ringsGateAllows(profile: String): Boolean {
         val provider = callsStatus ?: return true
@@ -491,6 +555,11 @@ class DirectHostPushWatcher(
                     callObj != null || kind == "call" -> "call.requested"
                     kind == "approval" -> "approval.needed"
                     kind == "question" -> "input.needed"
+                    // A workstream waiting on the user (its own row, with no
+                    // wait in its chat) is input the user owes before work
+                    // continues: the existing input-needed copy and channel,
+                    // tapped through to its chat like a question's row.
+                    kind == "workstream" -> "input.needed"
                     kind == "reply" || kind == "response" || kind == "response.ready" -> "response.ready"
                     else -> return@forEach
                 }
@@ -540,7 +609,7 @@ class DirectHostPushWatcher(
                 val row = element as? JsonObject ?: return@forEach
                 val id = row.scalarText("id") ?: row.scalarText("message_id") ?: return@forEach
                 val sessionId = firstSessionId(row) ?: row.str("chat_id")
-                val chatTitle = row.str("session_title") ?: row.str("chat_title")
+                val chatTitle = row.str("session_title") ?: row.str("chat_title") ?: row.str("place")
                 alerts += DirectAlert(
                     id = "reply:$profile:$id",
                     type = "response.ready",
@@ -551,6 +620,10 @@ class DirectHostPushWatcher(
                     title = row.str("headline") ?: row.str("title") ?: chatTitle,
                     body = row.str("body") ?: row.str("summary") ?: row.str("text"),
                     collapseId = "direct-reply-$profile-$id",
+                    // The feed row's `at`: the next sweep's `after=` cursor
+                    // (see pollWaiting); junk timestamps stay null.
+                    sentAtSeconds = (row["at"] as? JsonPrimitive)?.doubleOrNull
+                        ?.takeIf { it.isFinite() && it >= 0.0 },
                 )
             }
 

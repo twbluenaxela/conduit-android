@@ -539,4 +539,178 @@ class DirectHostPushWatcherTest {
         assertEquals(2, announced.size)
         assertTrue(announced[1].id.endsWith("b2c3d4e5f6a7b8c9d0e1f2a3"))
     }
+
+    // --- Workstream waits and the replies feed (#144) ---
+
+    @Test
+    fun `parseWaitingAlerts turns a workstream wait into an input alert and carries reply timestamps`() {
+        val alerts = DirectHostPushWatcher.parseWaitingAlerts(
+            json(
+                """
+                {"waiting": [
+                  {"id": "work-w2", "kind": "workstream", "reason": "interrupted", "work": "w2",
+                   "session_ids": ["ws-2"], "title": "Tidy the docs", "summary": "Hermes restarted mid-turn"},
+                  {"id": "work-w5", "kind": "workstream", "reason": "screen", "work": "w5",
+                   "session_ids": ["ws-5"], "title": "Sign in", "summary": "Sign in to the bank"},
+                  {"id": "bogus-1", "kind": "unknown_kind", "title": "Skip me"}
+                ],
+                "replies": [
+                  {"id": "sess-4-1734000000000", "kind": "reply", "session_id": "sess-4",
+                   "session_ids": ["sess-4"], "session_title": "Architecture", "at": 1734000000.0},
+                  {"id": "sess-5-1734000005000", "session_id": "sess-5", "at": "soon"},
+                  {"session_id": "sess-6", "at": 1734000010.0}
+                ]}
+                """.trimIndent(),
+            ),
+            "work",
+        )
+
+        // Both workstream waits notify as input needed; the unknown kind is junk.
+        assertEquals(listOf("input.needed", "input.needed", "response.ready", "response.ready"), alerts.map { it.type })
+        assertEquals("ws-2", alerts[0].sessionId)
+        assertEquals("Tidy the docs", alerts[0].sessionTitle)
+        assertEquals("Hermes restarted mid-turn", alerts[0].body)
+        assertEquals("ws-5", alerts[1].sessionId)
+
+        // It renders as work that needs the user's response, on either privacy level.
+        val generic = PushNotifier.formatDirectAlert(alerts[0], NotificationDetail.Generic)
+        assertEquals("Input needed", generic.title)
+        assertTrue(generic.body.orEmpty().contains("needs your response"))
+        val previews = PushNotifier.formatDirectAlert(alerts[0], NotificationDetail.Previews)
+        assertTrue(previews.title.orEmpty().contains("Tidy the docs"))
+        assertEquals("Hermes restarted mid-turn", previews.body)
+
+        // Reply rows keep their `at` for the feed cursor; a junk timestamp
+        // stays null, and a row with no id at all is dropped.
+        assertEquals(1734000000.0, alerts[2].sentAtSeconds)
+        assertNull(alerts[3].sentAtSeconds)
+    }
+
+    /** A fake host replies feed: rows with `at > after`, like the plugin's. */
+    private class ReplyFeedFake(var rows: List<String>) {
+        val afters = mutableListOf<Double?>()
+        fun answer(query: List<Pair<String, String>>): JsonObject {
+            val after = query.firstOrNull { it.first == "after" }?.second?.toDoubleOrNull()
+            afters += after
+            val kept = rows.filter { row ->
+                if (after == null) return@filter true
+                val marker = "\"at\":"
+                val at = row.indexOf(marker)
+                val stamp = if (at < 0) 0.0 else row.drop(at + marker.length)
+                    .takeWhile { it.isDigit() || it == '.' || it == 'e' || it == 'E' || it == '+' || it == '-' }
+                    .toDoubleOrNull() ?: 0.0
+                stamp > after
+            }
+            return Json.parseToJsonElement("""{"waiting":[],"replies":[${kept.joinToString(",")}],"now":1734001000.0}""").jsonObject
+        }
+    }
+
+    private fun replyRow(id: String, session: String, at: Double, title: String = "Architecture"): String =
+        """{"id":"$id","kind":"reply","session_id":"$session","session_ids":["$session"],""" +
+            """"session_title":"$title","at":$at}"""
+
+    @Test
+    fun `pollOnce dispatches replies feed rows once and advances the after cursor`() = runBlocking {
+        val feed = ReplyFeedFake(
+            rows = listOf(
+                replyRow("sess-4-1000000", "sess-4", 1000.0),
+                replyRow("sess-5-1005000", "sess-5", 1005.0, title = "Release prep"),
+            ),
+        )
+        val dashboard = DashboardRequest { _, path, _, query, _ ->
+            if (path == DirectHostPushWatcher.WAITING_PATH) feed.answer(query) else json("""{"rings":[],"cards":[]}""")
+        }
+        val announced = mutableListOf<DirectAlert>()
+        val watcher = DirectHostPushWatcher(
+            dashboard = dashboard,
+            activeProfile = { "default" },
+            isSignedIn = { true },
+            memory = DirectPollMemory(InMemoryPushStore()),
+            onAlert = { announced += it },
+        )
+
+        // First sweep has no cursor; both rows dispatch as response.ready.
+        assertEquals(2, watcher.pollOnce())
+        assertEquals(listOf(null), feed.afters)
+        assertEquals(listOf("response.ready", "response.ready"), announced.map { it.type })
+        assertEquals("Architecture", announced[0].sessionTitle)
+        assertEquals(1000.0, announced[0].sentAtSeconds)
+
+        // Second sweep passes the newest handled row's `at`; nothing new comes back.
+        assertEquals(0, watcher.pollOnce())
+        assertEquals(1005.0, feed.afters[1])
+
+        // A later reply is offered after the cursor and dispatches once.
+        feed.rows = feed.rows + replyRow("sess-4-1010000", "sess-4", 1010.0)
+        assertEquals(1, watcher.pollOnce())
+        assertEquals(1005.0, feed.afters[2])
+        assertEquals(3, announced.size)
+        assertEquals(0, watcher.pollOnce())
+        assertEquals(1010.0, feed.afters[3])
+    }
+
+    @Test
+    fun `pollOnce does not ask for or dispatch replies while reply notifications are off`() = runBlocking {
+        var enabled = false
+        val feed = ReplyFeedFake(rows = listOf(replyRow("sess-4-1000000", "sess-4", 1000.0)))
+        val dashboard = DashboardRequest { _, path, _, query, _ ->
+            if (path == DirectHostPushWatcher.WAITING_PATH) feed.answer(query) else json("""{"rings":[],"cards":[]}""")
+        }
+        val announced = mutableListOf<DirectAlert>()
+        val watcher = DirectHostPushWatcher(
+            dashboard = dashboard,
+            activeProfile = { "default" },
+            isSignedIn = { true },
+            memory = DirectPollMemory(InMemoryPushStore()),
+            onAlert = { announced += it },
+            notificationsEnabled = { enabled },
+        )
+
+        // Gate off: no cursor is sent, the offered row is neither claimed nor dispatched.
+        assertEquals(0, watcher.pollOnce())
+        assertEquals(listOf(null), feed.afters)
+        assertEquals(0, announced.size)
+
+        // Gate on: the same row (still within the host's TTL) now dispatches,
+        // and the cursor follows it from the next sweep.
+        enabled = true
+        assertEquals(1, watcher.pollOnce())
+        assertEquals(1, announced.size)
+        assertEquals("response.ready", announced[0].type)
+        assertEquals(0, watcher.pollOnce())
+        assertEquals(1000.0, feed.afters.last())
+    }
+
+    @Test
+    fun `an older host without a replies feed still notifies workstream waits and never sets a cursor`() = runBlocking {
+        val afters = mutableListOf<List<Pair<String, String>>>()
+        val dashboard = DashboardRequest { _, path, _, query, _ ->
+            when (path) {
+                DirectHostPushWatcher.WAITING_PATH -> {
+                    afters += query
+                    // The pre-feed shape: no `replies` key, no `now`.
+                    json(
+                        """{"waiting": [{"id": "work-w2", "kind": "workstream", "reason": "needs_you",
+                           "work": "w2", "session_ids": ["ws-2"], "title": "Tidy the docs", "summary": ""}]}""",
+                    )
+                }
+                else -> json("""{"rings":[],"cards":[]}""")
+            }
+        }
+        val announced = mutableListOf<DirectAlert>()
+        val watcher = DirectHostPushWatcher(
+            dashboard = dashboard,
+            activeProfile = { "default" },
+            isSignedIn = { true },
+            memory = DirectPollMemory(InMemoryPushStore()),
+            onAlert = { announced += it },
+        )
+
+        assertEquals(1, watcher.pollOnce())
+        assertEquals("input.needed", announced[0].type)
+        assertEquals(0, watcher.pollOnce())
+        assertEquals(1, announced.size)
+        // No replies ever arrived, so no sweep invents an `after=` cursor.
+        assertTrue(afters.all { it.isEmpty() })
+    }
 }

@@ -328,6 +328,10 @@ class ConduitApp : Application() {
             // One /calls read per sweep gates rings polling (calls enabled for
             // the profile); a failed read fails closed for that sweep.
             callsStatus = { profile -> app.conduit.android.data.HermesCallsApi(pushDashboard).status(profile) },
+            // One local read per sweep gates the replies feed: notifications
+            // on in the registration preferences, or Direct Connection armed
+            // when this phone has no relay registration to carry preferences.
+            notificationsEnabled = { pushStore.registration?.preferences?.enabled ?: pushStore.directEnabled },
         )
         pushService = PushService(
             store = pushStore,
