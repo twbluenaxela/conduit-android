@@ -2,6 +2,7 @@ package app.conduit.android.data
 
 import app.conduit.android.net.AuthMode
 import app.conduit.android.net.DashboardHttp
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -225,6 +226,7 @@ class SpeakingVoiceTest {
         var confirmed: SpeakingVoiceConfig? = null
         var failLoadProfiles: Set<String> = emptySet()
         var failPick = false
+        var pickGate: CompletableDeferred<Unit>? = null
 
         override suspend fun load(profile: String): SpeakingVoiceConfig {
             loads += profile
@@ -235,6 +237,7 @@ class SpeakingVoiceTest {
 
         override suspend fun pick(profile: String, voiceId: String): SpeakingVoiceConfig {
             picks += profile to voiceId
+            pickGate?.await()
             if (failPick) throw IOException("refused")
             return confirmed ?: (loadedByProfile[profile] ?: edgeConfigFallback(profile))
                 .copy(provider = "edge", edgeVoice = voiceId)
@@ -243,11 +246,26 @@ class SpeakingVoiceTest {
         private fun edgeConfigFallback(profile: String) = SpeakingVoiceConfig("edge", "en-US-AriaNeural", null)
     }
 
+    private class FakePreviewer : VoicePreviewer {
+        val calls = mutableListOf<Pair<String, String>>()
+        val completed = mutableListOf<Pair<String, String>>()
+        var fail = false
+        var gate: CompletableDeferred<Unit>? = null
+
+        override suspend fun preview(profile: String, text: String) {
+            calls += profile to text
+            if (fail) throw IOException("no audio")
+            gate?.await()
+            completed += profile to text
+        }
+    }
+
     private fun TestScope.model(
         fake: FakeBackend,
         initial: String = "default",
         roster: List<String> = listOf("default", "conduit-chan", "mira"),
-    ) = SpeakingVoiceModel(this, fake, initial) { roster }
+        previewer: FakePreviewer = FakePreviewer(),
+    ) = SpeakingVoiceModel(this, fake, previewer, initial) { roster }
 
     @Test
     fun `load reads the roster and opens on the active bot with its own voice`() = runTest {
@@ -416,7 +434,7 @@ class SpeakingVoiceTest {
     @Test
     fun `a roster that cannot be read falls back to the active bot alone`() = runTest {
         val fake = FakeBackend()
-        val model = SpeakingVoiceModel(this, fake, "conduit-chan") { throw IOException("down") }
+        val model = SpeakingVoiceModel(this, fake, FakePreviewer(), "conduit-chan") { throw IOException("down") }
         model.load()
         advanceUntilIdle()
 
@@ -459,5 +477,163 @@ class SpeakingVoiceTest {
         model.pick("zh-TW-HsiaoChenNeural")
         advanceUntilIdle()
         assertTrue(fake.picks.isEmpty())
+    }
+
+    // -- preview ------------------------------------------------------------
+
+    @Test
+    fun `a confirmed pick previews the sample exactly once, in that bots voice`() = runTest {
+        val fake = FakeBackend()
+        val previewer = FakePreviewer()
+        val model = model(fake, previewer = previewer)
+        model.load()
+        advanceUntilIdle()
+
+        model.pick("zh-TW-YunJheNeural")
+        advanceUntilIdle()
+
+        assertEquals(1, previewer.calls.size)
+        assertEquals("default", previewer.calls.single().first)
+        assertTrue(previewer.calls.single().second.contains("Hello"))
+        assertEquals(previewer.calls, previewer.completed)
+        assertNull(model.state.value.profileState.previewingVoiceId)
+        assertFalse(model.state.value.profileState.previewFailed)
+        assertEquals("zh-TW-YunJheNeural", model.state.value.selectedVoiceId)
+    }
+
+    @Test
+    fun `a refused pick never previews`() = runTest {
+        val fake = FakeBackend().apply { failPick = true }
+        val previewer = FakePreviewer()
+        val model = model(fake, previewer = previewer)
+        model.load()
+        advanceUntilIdle()
+
+        model.pick("zh-TW-YunJheNeural")
+        advanceUntilIdle()
+
+        assertTrue(previewer.calls.isEmpty())
+        assertTrue(model.state.value.profileState.saveFailed)
+        assertFalse(model.state.value.profileState.previewFailed)
+    }
+
+    @Test
+    fun `a mismatched re-read never previews`() = runTest {
+        val fake = FakeBackend().apply {
+            confirmed = SpeakingVoiceConfig("edge", "en-US-AriaNeural", null)
+        }
+        val previewer = FakePreviewer()
+        val model = model(fake, previewer = previewer)
+        model.load()
+        advanceUntilIdle()
+
+        model.pick("en-US-GuyNeural")
+        advanceUntilIdle()
+
+        assertTrue(previewer.calls.isEmpty())
+        assertTrue(model.state.value.profileState.saveFailed)
+        assertFalse(model.state.value.profileState.previewFailed)
+    }
+
+    @Test
+    fun `a failed preview keeps the saved selection and flags only the preview`() = runTest {
+        val fake = FakeBackend()
+        val previewer = FakePreviewer().apply { fail = true }
+        val model = model(fake, previewer = previewer)
+        model.load()
+        advanceUntilIdle()
+
+        model.pick("zh-TW-YunJheNeural")
+        advanceUntilIdle()
+
+        val slice = model.state.value.profileState
+        assertEquals("zh-TW-YunJheNeural", slice.selectedVoiceId)
+        assertFalse(slice.saveFailed)
+        assertTrue(slice.previewFailed)
+        assertNull(slice.previewingVoiceId)
+    }
+
+    @Test
+    fun `tapping the saved voice replays its sample without writing`() = runTest {
+        val fake = FakeBackend()
+        val previewer = FakePreviewer()
+        val model = model(fake, previewer = previewer)
+        model.load()
+        advanceUntilIdle()
+
+        model.pick("zh-TW-HsiaoChenNeural")
+        advanceUntilIdle()
+        model.pick("zh-TW-HsiaoChenNeural")
+        advanceUntilIdle()
+
+        assertTrue(fake.picks.isEmpty())
+        assertEquals(2, previewer.calls.size)
+        assertTrue(previewer.calls.all { it.first == "default" })
+    }
+
+    @Test
+    fun `switching bots mid-preview drops the old bots sample`() = runTest {
+        val fake = FakeBackend()
+        val previewer = FakePreviewer().apply { gate = CompletableDeferred() }
+        val model = model(fake, previewer = previewer)
+        model.load()
+        advanceUntilIdle()
+
+        model.pick("zh-TW-YunJheNeural")
+        advanceUntilIdle()
+        assertEquals("zh-TW-YunJheNeural", model.state.value.profileState.previewingVoiceId)
+
+        model.select("conduit-chan")
+        advanceUntilIdle()
+        previewer.gate?.complete(Unit)
+        advanceUntilIdle()
+
+        val state = model.state.value
+        assertTrue(previewer.completed.isEmpty())
+        assertNull(state.byProfile["default"]?.previewingVoiceId)
+        assertFalse(state.byProfile["default"]?.previewFailed ?: true)
+        assertEquals("zh-TW-YunJheNeural", state.byProfile["default"]?.selectedVoiceId)
+        assertEquals("en-GB-SoniaNeural", state.byProfile["conduit-chan"]?.selectedVoiceId)
+        assertNull(state.byProfile["conduit-chan"]?.previewingVoiceId)
+    }
+
+    @Test
+    fun `a pick confirmed after a bot switch lands without previewing`() = runTest {
+        val fake = FakeBackend().apply { pickGate = CompletableDeferred() }
+        val previewer = FakePreviewer()
+        val model = model(fake, previewer = previewer)
+        model.load()
+        advanceUntilIdle()
+
+        model.pick("zh-TW-YunJheNeural")
+        model.select("conduit-chan")
+        fake.pickGate?.complete(Unit)
+        advanceUntilIdle()
+
+        val state = model.state.value
+        assertEquals("zh-TW-YunJheNeural", state.byProfile["default"]?.selectedVoiceId)
+        assertTrue(previewer.calls.isEmpty())
+        assertEquals("en-GB-SoniaNeural", state.byProfile["conduit-chan"]?.selectedVoiceId)
+        assertNull(state.byProfile["conduit-chan"]?.previewingVoiceId)
+    }
+
+    @Test
+    fun `stopping previews clears the playing row and plays nothing more`() = runTest {
+        val fake = FakeBackend()
+        val previewer = FakePreviewer().apply { gate = CompletableDeferred() }
+        val model = model(fake, previewer = previewer)
+        model.load()
+        advanceUntilIdle()
+
+        model.pick("zh-TW-HsiaoChenNeural")
+        advanceUntilIdle()
+        assertEquals("zh-TW-HsiaoChenNeural", model.state.value.profileState.previewingVoiceId)
+
+        model.stopPreview()
+        assertNull(model.state.value.profileState.previewingVoiceId)
+        previewer.gate?.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(previewer.completed.isEmpty())
+        assertFalse(model.state.value.profileState.previewFailed)
     }
 }
