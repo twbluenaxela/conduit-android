@@ -371,6 +371,7 @@
     <string name="l_219f3bcc3900" formatted="false">"移至 %s"</string>
     <string name="l_2210cbe5913b" formatted="false">"每天 %s"</string>
     <string name="l_221ca63005ea" formatted="false">"正在同步…"</string>
+    <string name="l_2259c0a276ca" formatted="false">"你好，这就是我的声音。Hello, this is my voice."</string>
     <string name="l_227e5ccc0528" formatted="false">"委派代理批准命令"</string>
     <string name="l_22a08365ccc9" formatted="false">"无法创建新密钥：%s"</string>
     <string name="l_22c733428b79" formatted="false">"更新未完成。"</string>
@@ -2247,6 +2248,7 @@
     <string name="l_d69ca0d332d1" formatted="false">"保存备注"</string>
     <string name="l_d6afa8f12c23" formatted="false">"搜索 skills.sh、GitHub、ClawHub 和 Hermes 的其他来源。"</string>
     <string name="l_d6b15c609236" formatted="false">"上下文引擎"</string>
+    <string name="l_d6d13b73826e" formatted="false">"声音已保存，但预览无法播放。"</string>
     <string name="l_d6d8324e1a87" formatted="false">"这是在我的另一个聊天里提到的（会话 %s）。如需更多当时的内容，请去那里查看。"</string>
     <string name="l_d7234dbb4108" formatted="false">"%s回来"</string>
     <string name="l_d725d001fa87" formatted="false">"应用信息、隐私与已保存的聊天"</string>
@@ -2413,6 +2415,7 @@
     <string name="l_e5f7b43062fb" formatted="false">"“%s”在完成前停止了。"</string>
     <string name="l_e61584f55604" formatted="false">"没有可保存的看板更改。"</string>
     <string name="l_e668e01df93f" formatted="false">"连接 Hermes 后才能更改此群聊的设置。"</string>
+    <string name="l_e6cd0bcfa258" formatted="false">"听示例"</string>
     <string name="l_e6d0ca3e7e3e" formatted="false">"Hermes Conduit 为独立客户端，与 Nous Research 无关联，亦未获其认可。© 2026 Milim。"</string>
     <string name="l_e6fb06210faf" formatted="false">"代码"</string>
     <string name="l_e70a2d0ec790" formatted="false">"Hermes 会为主控台建立快速隧道（cloudflared tunnel --url http://localhost:9119，请换成你的主控台端口），或在你自己的域名上建立命名隧道。"</string>
